@@ -81,7 +81,7 @@ Failed attempts by country:
 
 Your candidate and one-sentence reasoning:
 
-[Your answer and reasoning.]
+**David Sketch (DSketch54)**: he has zero log entries on all 13 days with missing records despite normally appearing on 80% of weekdays, and the 439 missing rows match his usual volume (about 34 per day versus his 34.53 average) and his usual 11:00–23:00 login hours, so the deleted records were almost certainly his own.
 
 The agent's take:
 - Agent's answer: [paste it]

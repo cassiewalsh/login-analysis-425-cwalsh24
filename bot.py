@@ -168,6 +168,23 @@ def non_employee_attempts(logins, employees):
     }
 
 
+MISSING_LOG_PATH = "missing_log_entries.csv"
+
+
+def missing_log_entries(logins):
+    """Every LogEntry number absent between the first and last entry."""
+    ids = logins["LogEntry"].dropna().astype("int64")  # a blank ID is not ID 0
+    expected = pd.RangeIndex(ids.min(), ids.max() + 1)
+    missing = expected.difference(ids)  # already sorted ascending
+    pd.DataFrame({"MissingLogEntry": missing}).to_csv(MISSING_LOG_PATH, index=False)
+    return {
+        "missing": len(missing),
+        "first": ids.min(), "last": ids.max(),
+        "blank_ids": logins["LogEntry"].isna().sum(),
+        "duplicate_ids": ids.duplicated().sum(),
+    }
+
+
 def write_facts():
     logins = pd.read_csv(LOGIN_PATH)
     employees = pd.read_csv(EMPLOYEE_PATH)
@@ -223,6 +240,7 @@ def write_facts():
     post_term = post_termination_logins(logins, emp)
     inactive = inactive_accounts(logins, emp)
     non_emp = non_employee_attempts(logins, emp)
+    gaps = missing_log_entries(logins)
 
     # Data quality on the employee file
     end_before_start = emp[emp["EndDate"] < emp["StartDate"]]
@@ -271,7 +289,13 @@ def write_facts():
         for country, n in non_emp["failures_by_country"].items():
             f.write(f"| {country} | {n:,} |\n")
 
+        f.write(f"\n- **Missing LogEntry numbers ({MISSING_LOG_PATH}):** "
+                f"{gaps['missing']:,} (expected every number from "
+                f"{gaps['first']:,} to {gaps['last']:,})\n")
+
         f.write("\n## Data quality\n\n")
+        f.write(f"- Blank LogEntry values: {gaps['blank_ids']:,}\n")
+        f.write(f"- Duplicate LogEntry values: {gaps['duplicate_ids']:,}\n")
         f.write("- Attempts with no LoginSuccess value (excluded from b): "
                 f"{missing_outcome:,}\n")
         f.write("- Attempts with missing/invalid Date (excluded from c and d): "

@@ -89,8 +89,12 @@
 | Denmark | 1 |
 | Philippines | 1 |
 
+- **Missing LogEntry numbers (missing_log_entries.csv):** 439 (expected every number from 5,042,020 to 6,334,638)
+
 ## Data quality
 
+- Blank LogEntry values: 0
+- Duplicate LogEntry values: 0
 - Attempts with no LoginSuccess value (excluded from b): 0
 - Attempts with missing/invalid Date (excluded from c and d): 0
 - Employees whose EndDate is before their StartDate: 4 (BNatalie80, CMiquelet93, EGlossop59, RFibbings28)

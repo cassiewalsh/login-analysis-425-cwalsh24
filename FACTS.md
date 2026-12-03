@@ -40,8 +40,59 @@
 
 ![Top 15 usernames by failure rate](failure_rates_top15.png)
 
+- **Logins 1+ day after termination (post_termination_logins.csv):** 4,595 rows from 5 employees
+- **Not-terminated employees with no login for 30+ days as of 2022-12-01 (inactive_accounts.csv):** 2 rows
+- **Attempts from usernames not in the employee file:** 1,277 attempts from 1 username(s); 0 succeeded, 1,277 failed
+
+| Country | Failed attempts |
+|---|---|
+| China | 220 |
+| Canada | 168 |
+| Germany | 159 |
+| United Kingdom | 96 |
+| Taiwan | 63 |
+| Australia | 56 |
+| Hong Kong S.A.R. | 55 |
+| South Korea | 51 |
+| Netherlands | 42 |
+| Italy | 40 |
+| India | 39 |
+| Japan | 32 |
+| Belgium | 31 |
+| Colombia | 21 |
+| Switzerland | 20 |
+| Israel | 18 |
+| Mexico | 17 |
+| Spain | 16 |
+| Turkey | 13 |
+| Thailand | 13 |
+| Sweden | 10 |
+| France | 9 |
+| New Zealand | 9 |
+| Austria | 8 |
+| Finland | 6 |
+| Russia | 6 |
+| Greece | 5 |
+| Malaysia | 5 |
+| Trinidad and Tobago | 5 |
+| Kenya | 5 |
+| Norway | 5 |
+| Brazil | 5 |
+| Czechia | 4 |
+| Costa Rica | 4 |
+| Guatemala | 4 |
+| Bahamas | 4 |
+| Ireland | 4 |
+| Uruguay | 4 |
+| Chile | 2 |
+| Vietnam | 1 |
+| Denmark | 1 |
+| Philippines | 1 |
 
 ## Data quality
 
 - Attempts with no LoginSuccess value (excluded from b): 0
 - Attempts with missing/invalid Date (excluded from c and d): 0
+- Employees whose EndDate is before their StartDate: 4 (BNatalie80, CMiquelet93, EGlossop59, RFibbings28)
+  - Of those, appearing in the post-termination list: 0
+- Employees with a blank StartDate (kept null): 3 (ALewis1, DLunt07, NNemrow20)

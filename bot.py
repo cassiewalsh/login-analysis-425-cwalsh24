@@ -111,6 +111,63 @@ def top_failure_rates(logins, employees, n=15):
     return rates.head(n)
 
 
+POST_TERM_PATH = "post_termination_logins.csv"
+INACTIVE_PATH = "inactive_accounts.csv"
+AS_OF = pd.Timestamp("2022-12-01")
+
+
+def full_name(df):
+    """First + last name; stays null if both parts are missing."""
+    name = (df["FirstName"].fillna("") + " " + df["LastName"].fillna("")).str.strip()
+    return name.where(name != "")
+
+
+def post_termination_logins(logins, employees):
+    """Every login 1+ day after the employee's EndDate."""
+    terminated = employees.dropna(subset=["EndDate"])  # blank EndDate never compared
+    m = logins.merge(terminated, on="UserName", how="inner")
+    m = m[(m["Date"] - m["EndDate"]).dt.days >= 1].copy()
+    m["EmployeeName"] = full_name(m)
+    out = (m.rename(columns={"Date": "LoginDate"})
+           [["LogEntry", "EmployeeName", "EndDate", "LoginDate", "LoginSuccess",
+             "UserName"]]
+           .sort_values("LogEntry"))
+    out.drop(columns="UserName").to_csv(POST_TERM_PATH, index=False,
+                                        date_format="%Y-%m-%d")
+    return out
+
+
+def inactive_accounts(logins, employees):
+    """Not-terminated employees with 1+ login whose last attempt is 30+ days before AS_OF."""
+    active = employees[employees["EndDate"].isna()]
+    last = (logins.dropna(subset=["Date"])
+            .groupby("UserName")["Date"].max().rename("LastLoginDate"))
+    out = active[["UserName"]].merge(last, left_on="UserName",
+                                     right_index=True, how="inner")
+    out["TimeToLogin"] = (AS_OF - out["LastLoginDate"]).dt.days
+    out = (out[out["TimeToLogin"] >= 30]
+           .sort_values(["TimeToLogin", "UserName"], ascending=[False, True]))
+    out.to_csv(INACTIVE_PATH, index=False, date_format="%Y-%m-%d")
+    return out
+
+
+def non_employee_attempts(logins, employees):
+    """Attempts whose username isn't in the employee file."""
+    ne = logins[~logins["UserName"].isin(employees["UserName"])]
+    status = ne["LoginSuccess"].str.strip().str.lower()
+    by_country = (ne.loc[status == "failure", "Country"]
+                  .fillna("(null)")  # a label for missing country, not a 0
+                  .value_counts())
+    return {
+        "total": len(ne),
+        "usernames": ne["UserName"].nunique(),
+        "succeeded": (status == "success").sum(),
+        "failed": (status == "failure").sum(),
+        "unknown": status.isna().sum(),
+        "failures_by_country": by_country,
+    }
+
+
 def write_facts():
     logins = pd.read_csv(LOGIN_PATH)
     employees = pd.read_csv(EMPLOYEE_PATH)
@@ -158,6 +215,21 @@ def write_facts():
     print(top_fail[fail_cols].to_string(index=False))
     fail_chart_skipped = plot_failure_rates(top_fail)
 
+    # Employee dates are M/D/YYYY; unparseable or blank -> NaT (null), never 0
+    emp = employees.copy()
+    for col in ["StartDate", "EndDate"]:
+        emp[col] = pd.to_datetime(emp[col], format="%m/%d/%Y", errors="coerce")
+
+    post_term = post_termination_logins(logins, emp)
+    inactive = inactive_accounts(logins, emp)
+    non_emp = non_employee_attempts(logins, emp)
+
+    # Data quality on the employee file
+    end_before_start = emp[emp["EndDate"] < emp["StartDate"]]
+    overlap = sorted(set(end_before_start["UserName"])
+                     & set(post_term["UserName"]))
+    blank_start = emp[emp["StartDate"].isna()]
+
     with open(FACTS_PATH, "w") as f:
         f.write(f"# Facts (course {COURSE}, {NETID})\n\n")
         f.write(f"- **a. Total login attempts:** {total:,}\n")
@@ -183,11 +255,40 @@ def write_facts():
         if fail_chart_skipped:
             caption += (f" ({fail_chart_skipped} with a null rate not shown)")
         f.write(f"\n![{caption}]({FAIL_CHART})\n\n")
+
+        f.write("- **Logins 1+ day after termination "
+                f"({POST_TERM_PATH}):** {len(post_term):,} rows from "
+                f"{post_term['UserName'].nunique():,} employees\n")
+        f.write("- **Not-terminated employees with no login for 30+ days as of "
+                f"{AS_OF:%Y-%m-%d} ({INACTIVE_PATH}):** {len(inactive):,} rows\n")
+        f.write("- **Attempts from usernames not in the employee file:** "
+                f"{non_emp['total']:,} attempts from {non_emp['usernames']:,} "
+                f"username(s); {non_emp['succeeded']:,} succeeded, "
+                f"{non_emp['failed']:,} failed")
+        if non_emp["unknown"]:
+            f.write(f", {non_emp['unknown']:,} with no outcome (null)")
+        f.write("\n\n| Country | Failed attempts |\n|---|---|\n")
+        for country, n in non_emp["failures_by_country"].items():
+            f.write(f"| {country} | {n:,} |\n")
+
         f.write("\n## Data quality\n\n")
         f.write("- Attempts with no LoginSuccess value (excluded from b): "
                 f"{missing_outcome:,}\n")
         f.write("- Attempts with missing/invalid Date (excluded from c and d): "
                 f"{missing_date:,}\n")
+        f.write("- Employees whose EndDate is before their StartDate: "
+                f"{len(end_before_start):,}")
+        if len(end_before_start):
+            f.write(f" ({', '.join(sorted(end_before_start['UserName']))})")
+        f.write("\n  - Of those, appearing in the post-termination list: "
+                f"{len(overlap):,}")
+        if overlap:
+            f.write(f" ({', '.join(overlap)})")
+        f.write("\n- Employees with a blank StartDate (kept null): "
+                f"{len(blank_start):,}")
+        if len(blank_start):
+            f.write(f" ({', '.join(sorted(blank_start['UserName']))})")
+        f.write("\n")
 
 
 def main():

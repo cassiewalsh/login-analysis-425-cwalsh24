@@ -10,13 +10,72 @@ This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, t
 
 ## Part 3 — The failure-rate list
 
-[What did you notice at the very top of the username failure-rate ranking, and why is it suspicious?]
+The very top of the ranking is the username "Admin," which failed 1,277 out of 1,277 attempts (100.00%). It is the only username in the top 15 that is not in the employee file. It is suspicious because "Admin" is a generic, high-privilege account name rather than a person, and it never logged in successfully. Its attempts also came from 42 different countries, which is the pattern of someone repeatedly guessing passwords for an administrator account, not an employee mistyping a password. Second on the list is employee EJeanneau51 at 81.99% (8,630 of 10,526 failed), far above the 19.85% failure rate across all 1,292,180 attempts.
+
+| # | UserName | Employee? | Total attempts | Failed | Failure rate |
+|---|---|---|---|---|---|
+| 1 | Admin | No | 1,277 | 1,277 | 100.00% |
+| 2 | EJeanneau51 | Yes | 10,526 | 8,630 | 81.99% |
+| 3 | ABragger43 | Yes | 2,504 | 1,429 | 57.07% |
+| 4 | LEvennett22 | Yes | 1,473 | 786 | 53.36% |
+| 5 | MVedeniktov67 | Yes | 2,569 | 1,218 | 47.41% |
+| 6 | GDunstone64 | Yes | 2,580 | 1,215 | 47.09% |
+| 7 | MCowdray63 | Yes | 1,239 | 570 | 46.00% |
+| 8 | EMaclaine19 | Yes | 2,235 | 1,008 | 45.10% |
+| 9 | SSpeariett40 | Yes | 1,320 | 580 | 43.94% |
+| 10 | EDoveston85 | Yes | 4,220 | 1,748 | 41.42% |
+| 11 | JGuerra86 | Yes | 2,266 | 928 | 40.95% |
+| 12 | WDeller12 | Yes | 1,643 | 654 | 39.81% |
+| 13 | ZGirodias96 | Yes | 2,090 | 816 | 39.04% |
+| 14 | LMaylor89 | Yes | 1,356 | 510 | 37.61% |
+| 15 | MForrestor62 | Yes | 1,161 | 427 | 36.78% |
 
 **Post-termination logins:** There were 4,595 login attempts, 3,413 of them successful, made one or more days after the employee's termination date, from 5 former employees. Most came from Kameko Mathwen (3,255 attempts), who was terminated on 2013-09-14 but logged in from May through November 2022. The other four (Bancroft Aldington, Dennie Olech, Hugues MacMenamin and Richard Giannoni) were terminated between late September and late November 2022 and kept logging in through the end of the log.
 
+| Employee | EndDate | Attempts after EndDate | Successful | Failed | First login after | Last login after |
+|---|---|---|---|---|---|---|
+| Kameko Mathwen | 2013-09-14 | 3,255 | 2,289 | 966 | 2022-05-02 | 2022-11-30 |
+| Bancroft Aldington | 2022-10-04 | 458 | 379 | 79 | 2022-10-05 | 2022-11-29 |
+| Dennie Olech | 2022-09-28 | 440 | 409 | 31 | 2022-09-29 | 2022-11-30 |
+| Hugues MacMenamin | 2022-11-18 | 319 | 239 | 80 | 2022-11-21 | 2022-11-30 |
+| Richard Giannoni | 2022-11-22 | 123 | 97 | 26 | 2022-11-23 | 2022-11-30 |
+| **Total** | | **4,595** | **3,413** | **1,182** | | |
+
 **Inactive accounts (30+ days, not terminated):** Two current employees had not logged in for 30 or more days as of December 1, 2022: AFilon70 (last login 2022-08-16, 107 days) and EJeanneau51 (last login 2022-10-17, 45 days).
 
+| UserName | Last login date | Days since last login (as of 2022-12-01) |
+|---|---|---|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
 **Non-employee logins:** There were 1,277 login attempts from usernames not in the employee file, all from the single username "Admin." None succeeded and all 1,277 failed. The failures came from 42 countries, led by China (220), Canada (168), Germany (159) and the United Kingdom (96).
+
+| | Attempts |
+|---|---|
+| Total from non-employee usernames | 1,277 |
+| Succeeded | 0 |
+| Failed | 1,277 |
+
+Failed attempts by country:
+
+| Country | Failed | Country | Failed | Country | Failed |
+|---|---|---|---|---|---|
+| China | 220 | Mexico | 17 | Kenya | 5 |
+| Canada | 168 | Spain | 16 | Norway | 5 |
+| Germany | 159 | Turkey | 13 | Brazil | 5 |
+| United Kingdom | 96 | Thailand | 13 | Czechia | 4 |
+| Taiwan | 63 | Sweden | 10 | Costa Rica | 4 |
+| Australia | 56 | France | 9 | Guatemala | 4 |
+| Hong Kong S.A.R. | 55 | New Zealand | 9 | Bahamas | 4 |
+| South Korea | 51 | Austria | 8 | Ireland | 4 |
+| Netherlands | 42 | Finland | 6 | Uruguay | 4 |
+| Italy | 40 | Russia | 6 | Chile | 2 |
+| India | 39 | Greece | 5 | Vietnam | 1 |
+| Japan | 32 | Malaysia | 5 | Denmark | 1 |
+| Belgium | 31 | Trinidad and Tobago | 5 | Philippines | 1 |
+| Colombia | 21 | | | | |
+| Switzerland | 20 | | | | |
+| Israel | 18 | | | | |
 
 ## Part 4 — Who deleted the records
 

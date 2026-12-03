@@ -1,0 +1,200 @@
+"""bot.py: IST/course 425 bot."""
+
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")  # save charts to files; no display needed
+import matplotlib.pyplot as plt
+
+COURSE = "425"
+NETID = "cwalsh24"
+
+LOGIN_PATH = "data/login_log.csv.gz"
+EMPLOYEE_PATH = "data/employee_data.csv"
+FACTS_PATH = "FACTS.md"
+DOW_CHART = "logins_by_day_of_week.png"
+DOW_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday",
+             "Friday", "Saturday", "Sunday"]
+EMPLOYEE_LOGINS_PATH = "employee_logins.csv"
+FAIL_CHART = "failure_rates_top15.png"
+EMPLOYEE_COLOR = "#257de0"      # blue
+NON_EMPLOYEE_COLOR = "#f47230"  # orange: the highlight
+
+
+def plot_failure_rates(top_fail):
+    """Bar chart of the top failure rates; returns how many null rates were skipped."""
+    # Null rates can't be drawn; leave them out rather than draw them as 0
+    data = top_fail.dropna(subset=["FailureRate"]).iloc[::-1]  # highest on top
+    skipped = len(top_fail) - len(data)
+    colors = [EMPLOYEE_COLOR if e else NON_EMPLOYEE_COLOR
+              for e in data["IsEmployee"]]
+
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(data) + 1.5))
+    ax.barh(data["UserName"], data["FailureRate"], color=colors,
+            height=0.7, edgecolor="white", linewidth=2)
+    for y, r in enumerate(data.itertuples(index=False)):
+        ax.text(r.FailureRate + 1, y,
+                f"{r.FailureRate:.2f}% ({r.FailedLogins}/{r.KnownOutcome})",
+                va="center", fontsize=8, color="#191919")
+
+    ax.set_xlim(0, 115)  # room for labels past 100%
+    ax.set_xticks(range(0, 101, 20))
+    ax.set_xlabel("Failure rate (%)", color="#666666")
+    ax.set_title("Top 15 usernames by login failure rate", loc="left")
+    ax.grid(axis="x", color="#e5e5e5")
+    ax.set_axisbelow(True)
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    ax.legend(handles=[
+        plt.Rectangle((0, 0), 1, 1, color=NON_EMPLOYEE_COLOR, label="Not an employee"),
+        plt.Rectangle((0, 0), 1, 1, color=EMPLOYEE_COLOR, label="Employee"),
+    ], loc="lower right", frameon=False, fontsize=8)
+    plt.tight_layout()
+    plt.savefig(FAIL_CHART, dpi=150)
+    plt.close()
+    return skipped
+
+
+def build_employee_logins(logins, employees):
+    """One row per employee: successful and failed login counts."""
+    status = logins["LoginSuccess"].str.strip().str.lower()
+
+    # Count per user first, then join, so login rows can't be duplicated
+    counts = (pd.DataFrame({"UserName": logins["UserName"], "status": status})
+              .dropna(subset=["status"])  # unknown outcome is neither
+              .assign(SuccessfulLogins=lambda d: d["status"] == "success",
+                      FailedLogins=lambda d: d["status"] == "failure")
+              .groupby("UserName")[["SuccessfulLogins", "FailedLogins"]]
+              .sum())
+
+    # Left join: keep every employee, even those with no logins
+    result = employees.merge(counts, on="UserName", how="left")
+
+    # Real 0 counts: no matching attempts means zero logins, not unknown
+    for col in ["SuccessfulLogins", "FailedLogins"]:
+        result[col] = result[col].fillna(0).astype(int)
+
+    # Name stays null if both parts are missing; never "nan nan"
+    result["EmployeeName"] = (result[["FirstName", "LastName"]]
+                              .apply(lambda r: " ".join(r.dropna()) or None,
+                                     axis=1))
+
+    result = (result[["UserName", "EmployeeName",
+                      "SuccessfulLogins", "FailedLogins"]]
+              .sort_values(["SuccessfulLogins", "UserName"],
+                           ascending=[False, True]))
+    result.to_csv(EMPLOYEE_LOGINS_PATH, index=False)
+    return len(result)
+
+
+def top_failure_rates(logins, employees, n=15):
+    """Failure rate for every username in the log, employee or not."""
+    df = pd.DataFrame({
+        "UserName": logins["UserName"],
+        "status": logins["LoginSuccess"].str.strip().str.lower(),
+    }).dropna(subset=["UserName"])  # a blank username isn't a username
+
+    g = df.groupby("UserName")["status"]
+    rates = pd.DataFrame({
+        "TotalAttempts": g.size(),       # every attempt
+        "KnownOutcome": g.count(),       # attempts with a non-null outcome
+        "FailedLogins": g.apply(lambda s: (s == "failure").sum()),
+    })
+    # Null is not zero: rate uses only known outcomes; all-null -> rate is null
+    rates["FailureRate"] = (rates["FailedLogins"]
+                            / rates["KnownOutcome"].where(rates["KnownOutcome"] > 0)
+                            * 100).round(2)
+    rates["IsEmployee"] = rates.index.isin(employees["UserName"])
+
+    rates = (rates.reset_index()
+             .sort_values(["FailureRate", "TotalAttempts", "UserName"],
+                          ascending=[False, False, True], na_position="last"))
+    return rates.head(n)
+
+
+def write_facts():
+    logins = pd.read_csv(LOGIN_PATH)
+    employees = pd.read_csv(EMPLOYEE_PATH)
+
+    # Null is not zero: bad/blank dates become NaT (null), never 0
+    logins["Date"] = pd.to_datetime(logins["Date"], format="%Y-%m-%d",
+                                    errors="coerce")
+    missing_date = logins["Date"].isna().sum()
+
+    # a. Total login attempts
+    total = len(logins)
+
+    # b. Percentage of attempts that failed (only attempts with a known outcome)
+    status = logins["LoginSuccess"].str.strip().str.lower()
+    known = status.dropna()
+    pct_failed = round((known == "failure").mean() * 100, 2)
+    missing_outcome = status.isna().sum()
+
+    # c. Attempts by day of week, plus chart
+    by_dow = (logins["Date"].dt.day_name()
+              .value_counts()
+              .reindex(DOW_ORDER, fill_value=0))
+    ax = by_dow.plot(kind="bar", color="steelblue")
+    ax.set_title("Login attempts by day of week")
+    ax.set_xlabel("")
+    ax.set_ylabel("Login attempts")
+    plt.xticks(rotation=45, ha="right")
+    plt.tight_layout()
+    plt.savefig(DOW_CHART, dpi=150)
+    plt.close()
+
+    # d. Avg attempts per employee per day they were actually active
+    emp_logins = logins[logins["UserName"].isin(employees["UserName"])]
+    active_days = emp_logins.groupby(["UserName", "Date"]).size()
+    avg_per_active_day = round(active_days.mean(), 2)
+
+    # Employee login summary (written to employee_logins.csv)
+    employee_rows = build_employee_logins(logins, employees)
+
+    # Top 15 usernames by failure rate (employees and non-employees)
+    top_fail = top_failure_rates(logins, employees, n=15)
+    fail_cols = ["UserName", "IsEmployee", "TotalAttempts",
+                 "FailedLogins", "FailureRate"]
+    print("\nTop 15 usernames by failure rate:")
+    print(top_fail[fail_cols].to_string(index=False))
+    fail_chart_skipped = plot_failure_rates(top_fail)
+
+    with open(FACTS_PATH, "w") as f:
+        f.write(f"# Facts (course {COURSE}, {NETID})\n\n")
+        f.write(f"- **a. Total login attempts:** {total:,}\n")
+        f.write(f"- **b. Failed logins:** {pct_failed:.2f}%\n")
+        f.write("- **c. Login attempts by day of week:**\n\n")
+        f.write("| Day | Attempts |\n|---|---|\n")
+        for day, n in by_dow.items():
+            f.write(f"| {day} | {n:,} |\n")
+        f.write(f"\n![Login attempts by day of week]({DOW_CHART})\n\n")
+        f.write("- **d. Avg login attempts per employee per active day:** "
+                f"{avg_per_active_day:.2f}\n")
+        f.write("- **Employee login summary "
+                f"({EMPLOYEE_LOGINS_PATH}):** {employee_rows:,} rows\n")
+        f.write("- **Top 15 usernames by failure rate** "
+                "(failed ÷ attempts with a known outcome; blank = null):\n\n")
+        f.write("| UserName | IsEmployee | TotalAttempts | FailedLogins "
+                "| FailureRate (%) |\n|---|---|---|---|---|\n")
+        for r in top_fail.itertuples(index=False):
+            rate = "" if pd.isna(r.FailureRate) else f"{r.FailureRate:.2f}"
+            f.write(f"| {r.UserName} | {'Yes' if r.IsEmployee else 'No'} "
+                    f"| {r.TotalAttempts:,} | {r.FailedLogins:,} | {rate} |\n")
+        caption = "Top 15 usernames by failure rate"
+        if fail_chart_skipped:
+            caption += (f" ({fail_chart_skipped} with a null rate not shown)")
+        f.write(f"\n![{caption}]({FAIL_CHART})\n\n")
+        f.write("\n## Data quality\n\n")
+        f.write("- Attempts with no LoginSuccess value (excluded from b): "
+                f"{missing_outcome:,}\n")
+        f.write("- Attempts with missing/invalid Date (excluded from c and d): "
+                f"{missing_date:,}\n")
+
+
+def main():
+    print(f"Bot starting for course {COURSE}, NetID {NETID}")
+    write_facts()
+    print(f"Wrote {FACTS_PATH} and {DOW_CHART}")
+
+
+if __name__ == "__main__":
+    main()

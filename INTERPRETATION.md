@@ -119,7 +119,21 @@ The agent's take:
 
 Your threshold and what the bot flagged:
 
-[What threshold or rule did you use, and how many pairs did it flag?]
+**Expectation:** Using only U.S. logins, I compared each username's consecutive logins (ordered by date and time) and expected an employee to be able to drive between one login location and the next. For each pair I computed the straight-line distance between the two locations, the hours between the two logins, and the implied travel speed (miles ÷ hours).
+
+**Rule:** A pair is flagged when the two logins are **more than 100 miles apart** and the implied speed is **over 100 mph**. Driving averages well under 100 mph, so a faster pair means the person would have had to fly between logins. The 100-mile minimum is there because the latitude and longitude are approximate, and small location errors shouldn't trigger a flag.
+
+**What the bot flagged:** Out of 1,281,988 consecutive U.S. pairs, **31 pairs were flagged, and 0 of them are on the same day.** All 31 belong to one user, **MPiddlesden66 (Marney Piddlesden)**, who switches between California and Illinois (about 1,760–1,790 miles apart) every few days. Each switch happens overnight, 8 to 18 hours apart (implied speeds of 100–219 mph), with the next login around 7:50 a.m. on the other side of the country. A single overnight flight like that is possible, but doing it 31 times in seven months is not believable. Two people sharing one account, or a VPN that switches locations, is a more likely explanation.
+
+**How I chose the threshold:**
+
+| Rule (with the 100-mile minimum) | Pairs flagged | What they are |
+|---|---|---|
+| Over 500 mph (faster than a jet) | 0 | No pair is physically impossible |
+| **Over 100 mph (my rule)** | **31** | Only MPiddlesden66 |
+| Over 50 mph | 73 | Adds about 42 pairs from 5 users that are mostly bad location data |
+
+A 500 mph rule would say everything is fine and miss the MPiddlesden66 pattern. A 50 mph rule mostly picks up location errors: 20,814 U.S. logins sit at the round-number point (38.0, −97.0), which looks like an IP-geolocation default rather than a real place, and creates fake ~492-mile jumps. 100 mph is the level that separates "couldn't have driven" from data noise.
 
 The agent's take:
 - Agent's answer: [paste it]

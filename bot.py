@@ -375,6 +375,80 @@ def distance_flags(logins, employees):
     return out, len(pairs), sensitivity, default_point
 
 
+RETRY_CHART = "failure_to_success_seconds.png"
+RETRY_WINDOW = 60    # seconds shown on the chart
+FAST_SWITCH = 60     # a success from a NEW IP this soon after a failure is suspicious
+
+
+def retry_check(logins, employees):
+    """Part 7: did the attacks ever get in, and do failure->success retries look normal?"""
+    df = logins.dropna(subset=["UserName", "Date", "LoginTime"]).copy()
+    df["ts"] = pd.to_datetime(df["Date"].dt.strftime("%Y-%m-%d") + " " + df["LoginTime"],
+                              format="%Y-%m-%d %H:%M:%S", errors="coerce")
+    df = df.dropna(subset=["ts"])
+    status = df["LoginSuccess"].str.strip().str.lower()
+    df["success"] = status == "success"
+    df["failure"] = status == "failure"
+
+    # Attack IPs: used by a non-employee username, or from a country where
+    # no login ever succeeded
+    non_emp = ~df["UserName"].isin(employees["UserName"])
+    country_ok = df.groupby("Country")["success"].any()
+    never_ok = df["Country"].map(country_ok).eq(False)
+    attack_rows = non_emp | never_ok
+    attack_ips = set(df.loc[attack_rows, "IPAddress"].dropna())
+    reuse = df[~attack_rows & df["IPAddress"].isin(attack_ips)]
+
+    # Every failure immediately followed by that user's next attempt succeeding
+    df = df.sort_values(["UserName", "ts", "LogEntry"])
+    g = df.groupby("UserName")
+    df["prev_failure"] = g["failure"].shift()
+    df["prev_ip"] = g["IPAddress"].shift()
+    df["prev_ts"] = g["ts"].shift()
+    fs = df[(df["prev_failure"] == True) & df["success"]].copy()  # noqa: E712
+    fs["seconds"] = (fs["ts"] - fs["prev_ts"]).dt.total_seconds()
+    fs["new_ip"] = fs["IPAddress"] != fs["prev_ip"]
+
+    after_fail = df[df["prev_failure"] == True]  # noqa: E712
+    result = {
+        "attack_ips": len(attack_ips),
+        "attack_ip_other_rows": len(reuse),
+        "attack_ip_other_successes": int(reuse["success"].sum()),
+        "fail_then_success": len(fs),
+        "next_after_failure_success_pct": round(after_fail["success"].mean() * 100, 2),
+        "median_seconds": fs["seconds"].median(),
+        "p90_seconds": fs["seconds"].quantile(0.9),
+        "same_ip_pct": round((~fs["new_ip"]).mean() * 100, 2),
+        "new_ip_fast": int((fs["new_ip"] & (fs["seconds"] <= FAST_SWITCH)).sum()),
+    }
+
+    # Chart: what a normal failure -> success retry looks like
+    secs = fs.loc[fs["seconds"] <= RETRY_WINDOW, "seconds"]
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.hist(secs, bins=range(0, RETRY_WINDOW + 5, 5), color="#257de0",
+            edgecolor="white", linewidth=2)
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.12)
+    ax.axvline(result["median_seconds"], color="#191919", linewidth=1, linestyle="--")
+    ax.text(result["median_seconds"] + 0.8, ax.get_ylim()[1] * 0.95,
+            f"median {result['median_seconds']:.0f} s", fontsize=8, color="#191919")
+    ax.set_xticks(range(0, RETRY_WINDOW + 1, 5))
+    ax.set_xlabel("Seconds between a failed login and the user's next (successful) attempt",
+                  color="#666666")
+    ax.set_ylabel("Failure → success pairs", color="#666666")
+    ax.set_title("Normal retry behavior: same-IP retries succeed within about 35 seconds",
+                 loc="left", fontsize=11)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    ax.grid(axis="y", color="#e5e5e5")
+    ax.set_axisbelow(True)
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    plt.tight_layout()
+    plt.savefig(RETRY_CHART, dpi=150, metadata={"Software": None})
+    plt.close()
+    result["shown_in_chart"] = len(secs)
+    return result
+
+
 def write_facts():
     logins = pd.read_csv(LOGIN_PATH)
     employees = pd.read_csv(EMPLOYEE_PATH)
@@ -434,6 +508,7 @@ def write_facts():
     holidays = holiday_summary(logins)
     plot_holidays(holidays)
     dist, n_pairs, sensitivity, default_point = distance_flags(logins, emp)
+    retry = retry_check(logins, emp)
 
     # Data quality on the employee file
     end_before_start = emp[emp["EndDate"] < emp["StartDate"]]
@@ -513,6 +588,24 @@ def write_facts():
         f.write("  - Other thresholds (same 100-mile minimum): "
                 + ", ".join(f"over {m} mph = {n:,} pairs"
                             for m, n in sensitivity.items()) + "\n")
+
+        f.write("\n- **Part 7: did the attacks get in, and do retries look normal?**\n")
+        f.write(f"  - Attack IPs (used by a non-employee username, or from a country "
+                f"where no login ever succeeded): {retry['attack_ips']:,}. Other "
+                f"logins from those IPs: {retry['attack_ip_other_rows']:,} "
+                f"({retry['attack_ip_other_successes']:,} successful)\n")
+        f.write(f"  - Failures immediately followed by a success for the same user: "
+                f"{retry['fail_then_success']:,}. After any failure, the next attempt "
+                f"succeeds {retry['next_after_failure_success_pct']:.2f}% of the time\n")
+        f.write(f"  - Seconds from failure to that success: median "
+                f"{retry['median_seconds']:,.0f}, 90th percentile "
+                f"{retry['p90_seconds']:,.0f}; same IP as the failure "
+                f"{retry['same_ip_pct']:.2f}% of the time\n")
+        f.write(f"  - Successes from a different IP within {FAST_SWITCH} seconds of a "
+                f"failure: {retry['new_ip_fast']:,}\n")
+        f.write(f"\n![Seconds between a failed login and the next successful attempt "
+                f"(first {RETRY_WINDOW} s; {retry['shown_in_chart']:,} pairs)]"
+                f"({RETRY_CHART})\n")
 
         f.write("\n## Data quality\n\n")
         f.write(f"- Blank LogEntry values: {gaps['blank_ids']:,}\n")

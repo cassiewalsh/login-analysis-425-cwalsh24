@@ -105,6 +105,14 @@
   - Rule: consecutive U.S. logins by the same username are flagged when they are more than 100 miles apart and the implied speed is over 100 mph (too fast to have driven). 1,281,988 consecutive pairs checked.
   - Other thresholds (same 100-mile minimum): over 50 mph = 73 pairs, over 100 mph = 31 pairs, over 500 mph = 0 pairs
 
+- **Part 7: did the attacks get in, and do retries look normal?**
+  - Attack IPs (used by a non-employee username, or from a country where no login ever succeeded): 430. Other logins from those IPs: 0 (0 successful)
+  - Failures immediately followed by a success for the same user: 187,981. After any failure, the next attempt succeeds 73.33% of the time
+  - Seconds from failure to that success: median 20, 90th percentile 34; same IP as the failure 95.51% of the time
+  - Successes from a different IP within 60 seconds of a failure: 0
+
+![Seconds between a failed login and the next successful attempt (first 60 s; 174,191 pairs)](failure_to_success_seconds.png)
+
 ## Data quality
 
 - Blank LogEntry values: 0

@@ -185,6 +185,119 @@ def missing_log_entries(logins):
     }
 
 
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+HOLIDAY_PATH = "holiday_summary.csv"
+HOLIDAY_CHART = "holiday_logins_vs_baseline.png"
+ACTUAL_COLOR = "#257de0"    # blue: the holiday itself
+BASELINE_COLOR = "#a3a3a3"  # neutral gray: the reference it's compared to
+
+
+def holiday_summary(logins):
+    """Each holiday vs. the same weekday on every non-holiday week in the log."""
+    df = logins.dropna(subset=["Date"]).copy()
+    status = df["LoginSuccess"].str.strip().str.lower()
+    df["success"] = status == "success"
+    df["failure"] = status == "failure"
+
+    daily = df.groupby("Date").agg(
+        LoginAttempts=("LogEntry", "size"),
+        SuccessfulLogins=("success", "sum"),
+        FailedLogins=("failure", "sum"),
+        DistinctUsers=("UserName", "nunique"),
+    )
+    # A calendar day with no rows had zero attempts: a real count, not unknown
+    daily = daily.reindex(pd.date_range(daily.index.min(), daily.index.max()),
+                          fill_value=0)
+
+    holiday_dates = pd.to_datetime(list(HOLIDAYS.values()))
+    rows = []
+    for name, date_str in HOLIDAYS.items():
+        d = pd.Timestamp(date_str)
+        day = daily.loc[d]
+        same = daily[(daily.index.dayofweek == d.dayofweek)
+                     & ~daily.index.isin(holiday_dates)]
+
+        # Biggest single source of failures that day (ties broken by name)
+        fails = df[(df["Date"] == d) & df["failure"]]
+        top_user = top_n = top_country = None  # null if no failures
+        if len(fails):
+            counts = (fails.groupby("UserName").size().reset_index(name="n")
+                      .sort_values(["n", "UserName"], ascending=[False, True]))
+            top_user, top_n = counts.iloc[0]["UserName"], int(counts.iloc[0]["n"])
+            countries = (fails[fails["UserName"] == top_user]
+                         .groupby("Country").size().reset_index(name="n")
+                         .sort_values(["n", "Country"], ascending=[False, True]))
+            top_country = countries.iloc[0]["Country"] if len(countries) else None
+
+        avg_att = same["LoginAttempts"].mean()
+        avg_succ = same["SuccessfulLogins"].mean()
+        rows.append({
+            "Holiday": name,
+            "Date": d.strftime("%Y-%m-%d"),
+            "DayOfWeek": d.day_name(),
+            "LoginAttempts": int(day["LoginAttempts"]),
+            "SuccessfulLogins": int(day["SuccessfulLogins"]),
+            "FailedLogins": int(day["FailedLogins"]),
+            "DistinctUsers": int(day["DistinctUsers"]),
+            "SameWeekdayDaysCompared": len(same),
+            "SameWeekdayAvgAttempts": round(avg_att, 2),
+            "SameWeekdayMinAttempts": int(same["LoginAttempts"].min()),
+            "SameWeekdayAvgSuccessful": round(avg_succ, 2),
+            "PctOfAvgAttempts": round(day["LoginAttempts"] / avg_att * 100, 2),
+            "PctOfAvgSuccessful": round(day["SuccessfulLogins"] / avg_succ * 100, 2),
+            "TopFailingUser": top_user,
+            "TopFailingUserFailures": top_n,
+            "TopFailingUserCountry": top_country,
+        })
+
+    summary = pd.DataFrame(rows)
+    summary.to_csv(HOLIDAY_PATH, index=False)
+    return summary
+
+
+def plot_holidays(summary):
+    """Grouped bars: each holiday's attempts next to its same-weekday average."""
+    x = range(len(summary))
+    w = 0.38
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    actual = ax.bar([i - w / 2 for i in x], summary["LoginAttempts"], w,
+                    color=ACTUAL_COLOR, edgecolor="white", linewidth=2,
+                    label="Holiday (actual)")
+    base = ax.bar([i + w / 2 for i in x], summary["SameWeekdayAvgAttempts"], w,
+                  color=BASELINE_COLOR, edgecolor="white", linewidth=2,
+                  label="Same weekday, non-holiday average")
+    for bars in (actual, base):
+        for b in bars:
+            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 120,
+                    f"{b.get_height():,.0f}", ha="center", va="bottom",
+                    fontsize=8, color="#191919")
+
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([f"{h}\n{d} ({dw[:3]})" for h, d, dw in
+                        zip(summary["Holiday"], summary["Date"], summary["DayOfWeek"])],
+                       fontsize=9)
+    ax.set_ylabel("Login attempts", color="#666666")
+    ax.set_title("Holiday login attempts vs. a normal day of the same weekday",
+                 loc="left")
+    ax.set_ylim(0, max(summary["LoginAttempts"].max(),
+                       summary["SameWeekdayAvgAttempts"].max()) * 1.15)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    ax.grid(axis="y", color="#e5e5e5")
+    ax.set_axisbelow(True)
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False, fontsize=8, loc="upper right",
+              bbox_to_anchor=(1, 1.02))
+    plt.tight_layout()
+    plt.savefig(HOLIDAY_CHART, dpi=150, metadata={"Software": None})
+    plt.close()
+
+
 def write_facts():
     logins = pd.read_csv(LOGIN_PATH)
     employees = pd.read_csv(EMPLOYEE_PATH)
@@ -241,6 +354,8 @@ def write_facts():
     inactive = inactive_accounts(logins, emp)
     non_emp = non_employee_attempts(logins, emp)
     gaps = missing_log_entries(logins)
+    holidays = holiday_summary(logins)
+    plot_holidays(holidays)
 
     # Data quality on the employee file
     end_before_start = emp[emp["EndDate"] < emp["StartDate"]]
@@ -292,6 +407,23 @@ def write_facts():
         f.write(f"\n- **Missing LogEntry numbers ({MISSING_LOG_PATH}):** "
                 f"{gaps['missing']:,} (expected every number from "
                 f"{gaps['first']:,} to {gaps['last']:,})\n")
+
+        f.write(f"- **Holiday logins ({HOLIDAY_PATH}):** expectation = the "
+                "average for the same weekday across every non-holiday week in "
+                "the log (the other holidays are excluded from the baseline)\n\n")
+        f.write("| Holiday | Date | Attempts | Successful | Same-weekday avg "
+                "attempts | % of avg | Top failing user (failures, country) |\n"
+                "|---|---|---|---|---|---|---|\n")
+        for r in holidays.itertuples(index=False):
+            top = ("" if r.TopFailingUser is None else
+                   f"{r.TopFailingUser} ({r.TopFailingUserFailures:,}, "
+                   f"{r.TopFailingUserCountry})")
+            f.write(f"| {r.Holiday} | {r.Date} ({r.DayOfWeek[:3]}) "
+                    f"| {r.LoginAttempts:,} | {r.SuccessfulLogins:,} "
+                    f"| {r.SameWeekdayAvgAttempts:,.2f} "
+                    f"| {r.PctOfAvgAttempts:.2f}% | {top} |\n")
+        f.write(f"\n![Holiday login attempts vs. same-weekday average]"
+                f"({HOLIDAY_CHART})\n")
 
         f.write("\n## Data quality\n\n")
         f.write(f"- Blank LogEntry values: {gaps['blank_ids']:,}\n")

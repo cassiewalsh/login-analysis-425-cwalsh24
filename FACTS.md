@@ -90,6 +90,16 @@
 | Philippines | 1 |
 
 - **Missing LogEntry numbers (missing_log_entries.csv):** 439 (expected every number from 5,042,020 to 6,334,638)
+- **Holiday logins (holiday_summary.csv):** expectation = the average for the same weekday across every non-holiday week in the log (the other holidays are excluded from the baseline)
+
+| Holiday | Date | Attempts | Successful | Same-weekday avg attempts | % of avg | Top failing user (failures, country) |
+|---|---|---|---|---|---|---|
+| Memorial Day | 2022-05-30 (Mon) | 164 | 134 | 8,094.82 | 2.03% | AFullicks10 (2, United States) |
+| Independence Day | 2022-07-04 (Mon) | 8,533 | 75 | 8,094.82 | 105.41% | EJeanneau51 (8,444, North Korea) |
+| Labor Day | 2022-09-05 (Mon) | 169 | 139 | 8,094.82 | 2.09% | DVitet93 (2, United States) |
+| Thanksgiving | 2022-11-24 (Thu) | 180 | 139 | 8,003.69 | 2.25% | SBenito53 (3, United States) |
+
+![Holiday login attempts vs. same-weekday average](holiday_logins_vs_baseline.png)
 
 ## Data quality
 

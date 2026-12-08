@@ -91,7 +91,25 @@ The agent's take:
 
 Your baseline/expectation and what the bot found:
 
-[What did you expect, and what did the bot compute?]
+**Expectation:** Because the company is closed on these four holidays, I expected far fewer logins than on a normal workday. My baseline is the average number of login attempts on the same weekday across every non-holiday week in the log: 8,094.82 for a Monday (28 Mondays) and 8,003.69 for a Thursday (29 Thursdays). The other holidays are left out of the baseline so they don't pull the average down.
+
+**What the bot found:**
+
+| Holiday | Attempts | Successful | Same-weekday average | % of average |
+|---|---|---|---|---|
+| Memorial Day (Mon 5/30) | 164 | 134 | 8,094.82 | 2.03% |
+| Independence Day (Mon 7/4) | 8,533 | 75 | 8,094.82 | 105.41% |
+| Labor Day (Mon 9/5) | 169 | 139 | 8,094.82 | 2.09% |
+| Thanksgiving (Thu 11/24) | 180 | 139 | 8,003.69 | 2.25% |
+
+Memorial Day, Labor Day and Thanksgiving each had only about 2% of a normal day's attempts, which is what a closed office should look like. A small number of employees (114–124) still logged in.
+
+Independence Day looks normal by attempt count but is not. 8,444 of its 8,533 attempts were failed logins on one account, EJeanneau51, all from North Korea (Pyongyang), from 112 different IP addresses, between 4:00 and 7:00 a.m. None of them succeeded, and North Korea appears nowhere else in the log. This is a password-guessing attack timed for a holiday morning when no one would be watching. Without it, July 4 had 89 attempts (75 successful), in line with the other holidays. Measured by successful logins, all four holidays were between 1% and 2% of normal.
+
+Other points of importance:
+- The July 4 attack is the reason EJeanneau51 ranks #2 on the failure-rate list (81.99%). Without that day the account's failure rate is 8.9% (186 of 2,081), below the company average of 19.85%.
+- Memorial Day falls inside the window when log records were deleted (it has 1 missing LogEntry), so its count may be understated by one.
+- The day after Thanksgiving (Fri 11/25) had 7,722 attempts, close to a normal Friday (about 8,022), so the company appears to have been open that day.
 
 The agent's take:
 - Agent's answer: [paste it]

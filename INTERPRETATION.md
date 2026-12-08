@@ -112,7 +112,7 @@ Other points of importance:
 - The day after Thanksgiving (Fri 11/25) had 7,722 attempts, close to a normal Friday (about 8,022), so the company appears to have been open that day.
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer (written by Claude in Claude Code, based only on the holiday summary table): Independence Day (July 4) doesn't match the expectation. Memorial Day, Labor Day and Thanksgiving each had about 2% of a normal day's attempts, but July 4 had 8,533 attempts, 105% of a normal Monday. It is not a normal workday in disguise, though: only 75 attempts succeeded (about 1% of a normal Monday's successes, the same as the other holidays), 8,458 failed, and only 73 distinct users appear. That means a very small number of accounts produced thousands of failed logins on a day when almost no one was working, which looks like an automated password-guessing or credential-stuffing attack, or possibly a misconfigured script retrying a bad password. To find out why, I would break July 4's failures down by username (are they concentrated on one or a few accounts?), by country and IP address (do they come from places the company's employees never log in from?), and by hour (did they arrive in a burst outside business hours?). I would also check whether any attempt from the same source eventually succeeded, and whether the targeted account was locked out after repeated failures.
 - Do you agree? [yes/no, and why or why not]
 
 ## Part 6 — Travel distance

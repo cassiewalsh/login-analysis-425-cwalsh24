@@ -101,10 +101,15 @@
 
 ![Holiday login attempts vs. same-weekday average](holiday_logins_vs_baseline.png)
 
+- **Travel distance flags (distance_flags.csv):** 31 pairs flagged (1 user(s)); 0 on the same day
+  - Rule: consecutive U.S. logins by the same username are flagged when they are more than 100 miles apart and the implied speed is over 100 mph (too fast to have driven). 1,281,988 consecutive pairs checked.
+  - Other thresholds (same 100-mile minimum): over 50 mph = 73 pairs, over 100 mph = 31 pairs, over 500 mph = 0 pairs
+
 ## Data quality
 
 - Blank LogEntry values: 0
 - Duplicate LogEntry values: 0
+- U.S. logins at the round-number point (38.0, -97.0), likely an IP-geolocation default rather than a real location: 20,814
 - Attempts with no LoginSuccess value (excluded from b): 0
 - Attempts with missing/invalid Date (excluded from c and d): 0
 - Employees whose EndDate is before their StartDate: 4 (BNatalie80, CMiquelet93, EGlossop59, RFibbings28)

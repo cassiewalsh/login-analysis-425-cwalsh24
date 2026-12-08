@@ -1,5 +1,6 @@
 """bot.py: IST/course 425 bot."""
 
+import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use("Agg")  # save charts to files; no display needed
@@ -298,6 +299,82 @@ def plot_holidays(summary):
     plt.close()
 
 
+DISTANCE_PATH = "distance_flags.csv"
+MAX_MPH = 100        # faster than this between logins means they'd have had to fly
+MIN_MILES = 100      # ignore short hops: lat/long are approximate
+EARTH_RADIUS_MI = 3958.8
+
+
+def us_login_pairs(logins):
+    """Each username's consecutive U.S. logins, with distance, hours and mph."""
+    us = logins[logins["Country"] == "United States"].dropna(
+        subset=["UserName", "Date", "LoginTime", "Latitude", "Longitude"]).copy()
+    us["ts"] = pd.to_datetime(us["Date"].dt.strftime("%Y-%m-%d") + " " + us["LoginTime"],
+                              format="%Y-%m-%d %H:%M:%S", errors="coerce")
+    us = us.dropna(subset=["ts"]).sort_values(["UserName", "ts", "LogEntry"])
+
+    cols = ["LogEntry", "ts", "State", "IPAddress", "Latitude", "Longitude"]
+    prev = us.groupby("UserName")[cols].shift()
+    prev.columns = ["Prev" + c for c in cols]
+    pairs = pd.concat([us, prev], axis=1).dropna(subset=["PrevLogEntry"])
+
+    lat1, lon1, lat2, lon2 = (np.radians(pairs[c]) for c in
+                              ["PrevLatitude", "PrevLongitude", "Latitude", "Longitude"])
+    a = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    pairs["DistanceMiles"] = 2 * EARTH_RADIUS_MI * np.arcsin(np.sqrt(a))
+    pairs["HoursBetween"] = (pairs["ts"] - pairs["Prevts"]).dt.total_seconds() / 3600
+    # Same second + same place = 0 mph; same second + different place = infinite
+    pairs["ImpliedMPH"] = np.where(
+        pairs["HoursBetween"] > 0,
+        pairs["DistanceMiles"] / pairs["HoursBetween"].where(pairs["HoursBetween"] > 0),
+        np.where(pairs["DistanceMiles"] > 0, np.inf, 0.0))
+    pairs["SameDay"] = pairs["ts"].dt.date == pairs["Prevts"].dt.date
+    return pairs
+
+
+def distance_flags(logins, employees):
+    """Flag consecutive U.S. logins too far apart to have driven between."""
+    pairs = us_login_pairs(logins)
+    fast = (pairs["DistanceMiles"] > MIN_MILES)
+    flags = pairs[fast & (pairs["ImpliedMPH"] > MAX_MPH)].copy()
+
+    names = employees.set_index("UserName")
+    flags["EmployeeName"] = full_name(names.reindex(flags["UserName"])).values
+    out = pd.DataFrame({
+        "UserName": flags["UserName"],
+        "EmployeeName": flags["EmployeeName"],
+        "PrevLogEntry": flags["PrevLogEntry"].astype("int64"),
+        "PrevDate": flags["Prevts"].dt.strftime("%Y-%m-%d"),
+        "PrevTime": flags["Prevts"].dt.strftime("%H:%M:%S"),
+        "PrevState": flags["PrevState"],
+        "PrevIPAddress": flags["PrevIPAddress"],
+        "PrevLatitude": flags["PrevLatitude"],
+        "PrevLongitude": flags["PrevLongitude"],
+        "LogEntry": flags["LogEntry"],
+        "Date": flags["ts"].dt.strftime("%Y-%m-%d"),
+        "Time": flags["ts"].dt.strftime("%H:%M:%S"),
+        "State": flags["State"],
+        "IPAddress": flags["IPAddress"],
+        "Latitude": flags["Latitude"],
+        "Longitude": flags["Longitude"],
+        "LoginSuccess": flags["LoginSuccess"],
+        "DistanceMiles": flags["DistanceMiles"].round(1),
+        "HoursBetween": flags["HoursBetween"].round(2),
+        "ImpliedMPH": flags["ImpliedMPH"].round(1),
+        "SameDay": flags["SameDay"],
+    }).sort_values(["UserName", "PrevLogEntry"])
+    out.to_csv(DISTANCE_PATH, index=False)
+
+    # Sensitivity: what other thresholds would flag (for defending the choice)
+    far = pairs[fast]
+    sensitivity = {mph: int((far["ImpliedMPH"] > mph).sum()) for mph in (50, 100, 500)}
+
+    us = logins[logins["Country"] == "United States"]
+    default_point = int(((us["Latitude"] == 38.0) & (us["Longitude"] == -97.0)).sum())
+    return out, len(pairs), sensitivity, default_point
+
+
 def write_facts():
     logins = pd.read_csv(LOGIN_PATH)
     employees = pd.read_csv(EMPLOYEE_PATH)
@@ -356,6 +433,7 @@ def write_facts():
     gaps = missing_log_entries(logins)
     holidays = holiday_summary(logins)
     plot_holidays(holidays)
+    dist, n_pairs, sensitivity, default_point = distance_flags(logins, emp)
 
     # Data quality on the employee file
     end_before_start = emp[emp["EndDate"] < emp["StartDate"]]
@@ -425,9 +503,23 @@ def write_facts():
         f.write(f"\n![Holiday login attempts vs. same-weekday average]"
                 f"({HOLIDAY_CHART})\n")
 
+        f.write(f"\n- **Travel distance flags ({DISTANCE_PATH}):** "
+                f"{len(dist):,} pairs flagged ({dist['UserName'].nunique():,} "
+                f"user(s)); {int(dist['SameDay'].sum()):,} on the same day\n")
+        f.write(f"  - Rule: consecutive U.S. logins by the same username are "
+                f"flagged when they are more than {MIN_MILES} miles apart and the "
+                f"implied speed is over {MAX_MPH} mph (too fast to have driven). "
+                f"{n_pairs:,} consecutive pairs checked.\n")
+        f.write("  - Other thresholds (same 100-mile minimum): "
+                + ", ".join(f"over {m} mph = {n:,} pairs"
+                            for m, n in sensitivity.items()) + "\n")
+
         f.write("\n## Data quality\n\n")
         f.write(f"- Blank LogEntry values: {gaps['blank_ids']:,}\n")
         f.write(f"- Duplicate LogEntry values: {gaps['duplicate_ids']:,}\n")
+        f.write("- U.S. logins at the round-number point (38.0, -97.0), likely "
+                f"an IP-geolocation default rather than a real location: "
+                f"{default_point:,}\n")
         f.write("- Attempts with no LoginSuccess value (excluded from b): "
                 f"{missing_outcome:,}\n")
         f.write("- Attempts with missing/invalid Date (excluded from c and d): "

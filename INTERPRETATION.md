@@ -1,16 +1,28 @@
 # Findings and Interpretation
 
-**Course/NetID:** [fill in, e.g. "ACC 625, jsmith22"]
+**Course/NetID:** 425, cwalsh24
 
 This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
 ## Part 2 — Logins by day of week
 
-[Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
+**Does the pattern make sense?** Yes. Every weekday has between 232,287 (Thursday) and 252,117 (Tuesday) login attempts, while Saturday drops to 59,952 and Sunday to 22,234. That is what a company working a normal Monday–Friday schedule should look like: most people log in on workdays, some work on Saturday, and very few on Sunday. Monday's total (235,521) is slightly lowered by two closed Monday holidays (Memorial Day and Labor Day) and slightly raised by the July 4 password attack (8,444 failed attempts), but neither changes the overall pattern.
+
+**Does the chart make anything easier to see?** Yes. The chart makes the drop from weekdays to the weekend obvious at a glance: five bars of almost the same height and then a cliff. It also shows that Sunday is far lower than Saturday, and that the small differences between weekdays, which can look meaningful in the table, are minor next to the weekend drop. The numbers are still needed for exact values, but the chart shows the shape of the week immediately.
+
+| Day | Attempts |
+|---|---|
+| Monday | 235,521 |
+| Tuesday | 252,117 |
+| Wednesday | 249,695 |
+| Thursday | 232,287 |
+| Friday | 240,374 |
+| Saturday | 59,952 |
+| Sunday | 22,234 |
 
 ## Part 3 — The failure-rate list
 
-The very top of the ranking is the username "Admin," which failed 1,277 out of 1,277 attempts (100.00%). It is the only username in the top 15 that is not in the employee file. It is suspicious because "Admin" is a generic, high-privilege account name rather than a person, and it never logged in successfully. Its attempts also came from 42 different countries, which is the pattern of someone repeatedly guessing passwords for an administrator account, not an employee mistyping a password. Second on the list is employee EJeanneau51 at 81.99% (8,630 of 10,526 failed), far above the 19.85% failure rate across all 1,292,180 attempts.
+The very top of the ranking is the username "Admin," which failed 1,277 out of 1,277 attempts (100.00%). It is the only username in the top 15 that is not in the employee file. It is suspicious because "Admin" is a generic, high-privilege account name rather than a person, and it never logged in successfully. Its attempts also came from 42 different countries, which is the pattern of someone repeatedly guessing passwords for an administrator account, not an employee mistyping a password. Second on the list is employee EJeanneau51 at 81.99% (8,630 of 10,526 failed), far above the 19.85% failure rate across all 1,292,180 attempts. As Part 5 shows, almost all of those failures (8,444) came from a single password attack from North Korea on July 4; without that day, EJeanneau51's failure rate is 8.9% (186 of 2,081), below the company average.
 
 | # | UserName | Employee? | Total attempts | Failed | Failure rate |
 |---|---|---|---|---|---|
@@ -84,8 +96,8 @@ Your candidate and one-sentence reasoning:
 **David Sketch (DSketch54)**: he has zero log entries on all 13 days with missing records despite normally appearing on 80% of weekdays, and the 439 missing rows match his usual volume (about 34 per day versus his 34.53 average) and his usual 11:00–23:00 login hours, so the deleted records were almost certainly his own.
 
 The agent's take:
-- Agent's answer: [paste it]
-- Do you agree? [yes/no, and why or why not]
+- Agent's answer (written by Claude in Claude Code, based on the bot's missing-LogEntry findings): The 439 missing LogEntry numbers aren't random. They fall on only 13 days in two windows (May 28–June 7 and August 2–9, 2022), at 11:00–23:00, about 34 per day. A deletion that targeted one person's activity would remove that person's rows and leave everyone else's intact, so the best test is to find a user who normally logs in on most workdays but has no records at all on the gap days. In this data that is DSketch54 (David Sketch): he appears on 80% of normal weekdays but on none of the 13 gap days, he averages 34.53 attempts per active day, and his login hours (11:00–23:00, peaking at noon) match the hours of the gaps. I would name him as the most likely person whose records were deleted, and therefore the most likely person to have deleted them. The log alone can't prove who ran the deletion, though; I'd confirm with the database's audit trail and a list of who has delete rights on the log table.
+- Do you agree? Yes. The agent reached the same candidate by the same reasoning, and the evidence is strong because three separate measurements (which days, how many rows, and what times) all point to DSketch54 and to no one else. I also agree with its caution: the missing rows show whose activity was removed, not who removed it, so an administrator deleting his records for him (or to frame him) can't be ruled out without the database's own audit trail.
 
 ## Part 5 — Holidays
 
@@ -113,7 +125,7 @@ Other points of importance:
 
 The agent's take:
 - Agent's answer (written by Claude in Claude Code, based only on the holiday summary table): Independence Day (July 4) doesn't match the expectation. Memorial Day, Labor Day and Thanksgiving each had about 2% of a normal day's attempts, but July 4 had 8,533 attempts, 105% of a normal Monday. It is not a normal workday in disguise, though: only 75 attempts succeeded (about 1% of a normal Monday's successes, the same as the other holidays), 8,458 failed, and only 73 distinct users appear. That means a very small number of accounts produced thousands of failed logins on a day when almost no one was working, which looks like an automated password-guessing or credential-stuffing attack, or possibly a misconfigured script retrying a bad password. To find out why, I would break July 4's failures down by username (are they concentrated on one or a few accounts?), by country and IP address (do they come from places the company's employees never log in from?), and by hour (did they arrive in a burst outside business hours?). I would also check whether any attempt from the same source eventually succeeded, and whether the targeted account was locked out after repeated failures.
-- Do you agree? [yes/no, and why or why not]
+- Do you agree? Yes. The agent picked the right holiday and correctly saw that 105% of normal attempts with only 1% of normal successes means a flood of failures, not a normal workday. The breakdown it asked for confirmed its main explanation: 8,444 of the failures were on one account (EJeanneau51), all from North Korea, from 112 IP addresses, between 4:00 and 7:00 a.m., and none succeeded. That rules out its alternative idea of a misconfigured company script, because a company script wouldn't run from North Korea. Its follow-up questions were also the right ones; the next steps would be to confirm the account was locked out and to block the 175.45.176.x address range.
 
 ## Part 6 — Travel distance
 
@@ -136,8 +148,8 @@ Your threshold and what the bot flagged:
 A 500 mph rule would say everything is fine and miss the MPiddlesden66 pattern. A 50 mph rule mostly picks up location errors: 20,814 U.S. logins sit at the round-number point (38.0, −97.0), which looks like an IP-geolocation default rather than a real place, and creates fake ~492-mile jumps. 100 mph is the level that separates "couldn't have driven" from data noise.
 
 The agent's take:
-- Agent's answer: [paste it]
-- Do you agree? [yes/no, and why or why not]
+- Agent's answer (written by Claude in Claude Code, based on the bot's distance flags and threshold table): The 100 mph rule is reasonable: it flags trips that couldn't have been driven while ignoring short hops caused by approximate coordinates, and the threshold table shows why stricter or looser rules are worse. No single flagged pair is impossible, since a red-eye flight between California and Illinois can be done overnight. What matters is the pattern: one user, MPiddlesden66, making 31 cross-country switches in seven months, always overnight, always with a first login around 7:50 a.m. in the new location. That is far more consistent with two people using the same credentials, one in California and one in Illinois, or with a VPN that sometimes exits in California, than with real travel. I would check whether the California IP addresses (such as the 173.230.116.x range) belong to a VPN or hosting provider, whether the two locations ever overlap on the same day, whether the employee's travel or expense records show trips to California, and whether the account has multi-factor authentication.
+- Do you agree? Yes. The agent agrees that the threshold is defensible and, like me, treats the pattern rather than any single pair as the red flag. Its idea of checking who owns the California IP addresses is a good one I hadn't included: if they belong to a VPN provider, the explanation is innocent; if they are residential addresses, account sharing becomes much more likely. I'd add that the same-day count of 0 fits both explanations, so the IP ownership and travel records are what would actually decide it.
 
 ## Part 7 — What we found on our own
 
